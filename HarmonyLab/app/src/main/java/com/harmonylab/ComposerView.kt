@@ -100,6 +100,7 @@ class ComposerView(context: Context) : View(context) {
     private var scrollB = 0f    // pulso en el borde izquierdo
     private var scrollP = 84f   // tono en el borde superior
     private var inited = false
+    private var centerPitch = 66f
 
     // Rejilla
     var gridStep = 0.25f
@@ -113,6 +114,7 @@ class ComposerView(context: Context) : View(context) {
     var loop = false
     var follow = false
     var onFollowChanged: ((Boolean) -> Unit)? = null
+    var onEdited: (() -> Unit)? = null
     private var builtSig = 0
     private var builtBpm = 0
     private var rebuilding = false
@@ -207,6 +209,70 @@ class ComposerView(context: Context) : View(context) {
     fun setExpanded(value: Boolean) { expanded = value; clampScroll(); invalidate() }
     fun notesSnapshot(): List<NoteEvent> = notes.map { it.copy() }
 
+    fun notesCount(): Int = notes.size
+    fun getKey(): Int = selectedKey
+    fun setKey(k: Int) { selectedKey = k.coerceIn(0, 11); invalidate() }
+
+    /** Firma del contenido (para saber si hay cambios sin guardar). */
+    fun contentSig(): Int {
+        var h = notesSig()
+        for (n in notes) {
+            h = h * 31 + n.group
+            h = h * 31 + (if (n.locked) 1 else 0)
+        }
+        return h * 31 + selectedKey
+    }
+
+    private fun resetView() {
+        centerPitch = if (notes.isEmpty()) 66f else notes.map { it.pitch }.average().toFloat()
+        scrollB = 0f
+        if (inited) {
+            scrollP = centerPitch + viewRows() / 2f
+            clampScroll()
+        }
+    }
+
+    /** Proyecto en blanco. */
+    fun newProject() {
+        stop()
+        notes.clear()
+        history.clear()
+        selectedKey = 0
+        nextGroup = 1
+        clearResize()
+        resetView()
+        invalidate()
+    }
+
+    /** Carga notas: replace = true sustituye todo, false las agrega a lo existente. */
+    fun loadNotes(list: List<NoteEvent>, replace: Boolean) {
+        stop()
+        if (replace) {
+            notes.clear()
+            history.clear()
+        } else {
+            saveHistory()
+        }
+        notes.addAll(list.map { it.copy() })
+        val mg = (notes.maxOfOrNull { it.group } ?: 0) + 1
+        nextGroup = if (replace) mg else max(nextGroup, mg)
+        clearResize()
+        if (replace) resetView()
+        invalidate()
+    }
+
+    /** Reinicia desde el compás 1 con las ediciones ya incluidas. */
+    fun rewind() {
+        if (isPlaying || preparing) {
+            stop()
+            play()
+        } else {
+            scrollB = 0f
+            clampScroll()
+            invalidate()
+        }
+    }
+
     fun undo() {
         if (history.isNotEmpty()) {
             notes.clear()
@@ -214,6 +280,7 @@ class ComposerView(context: Context) : View(context) {
             clearResize()
             invalidate()
             scheduleLive()
+            onEdited?.invoke()
         }
     }
 
@@ -388,7 +455,7 @@ class ComposerView(context: Context) : View(context) {
             rowH = dp(22f)
             clampZoom()
             scrollB = 0f
-            scrollP = 66f + viewRows() / 2f
+            scrollP = centerPitch + viewRows() / 2f
             inited = true
         }
         clampScroll()
@@ -1107,6 +1174,7 @@ class ComposerView(context: Context) : View(context) {
                 mode = M_NONE
                 invalidate()
                 scheduleLive()
+                onEdited?.invoke()
                 return true
             }
         }
