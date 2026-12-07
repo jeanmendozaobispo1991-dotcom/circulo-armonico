@@ -2,10 +2,10 @@ package com.harmonylab
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.concurrent.thread
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
 
 /**
@@ -13,17 +13,165 @@ import kotlin.math.*
  * ataque suave, armónicos, cuerdas ligeramente desafinadas y una caída natural
  * (los graves duran más que los agudos).
  *
- * Todas las notas que suenan juntas se mezclan en UN solo buffer de audio,
- * así arrancan exactamente al mismo tiempo.
+ * Baja latencia:
+ *  - Las notas tocadas con el dedo van a UN solo flujo de audio que queda abierto
+ *    (modo de baja latencia de Android), en vez de crear un AudioTrack por nota.
+ *  - Se usa la frecuencia de muestreo nativa del teléfono, para que Android no
+ *    tenga que convertirla (eso le quita la ruta rápida de audio).
+ *  - Las notas se pre-calculan en segundo plano al abrir la app.
  */
 object PianoSynth {
-    private const val SR = 44100
+    /** Frecuencia nativa del dispositivo (normalmente 48000). */
+    private val SR: Int = try {
+        AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC)
+            .takeIf { it in 22050..96000 } ?: 48000
+    } catch (e: Exception) { 48000 }
+
     private const val RELEASE = 0.3f   // segundos que tarda en apagarse una nota al terminar
+    private const val TAP_HOLD = 1.3f
+    private const val TAP_REL = 0.7f
+    private const val PREWARM_LOW = 36
+    private const val PREWARM_HIGH = 96
 
     private val cache = ConcurrentHashMap<Int, FloatArray>()
-    private val active = AtomicInteger(0)
 
-    private const val CHUNK = 2048
+    private const val CHUNK = 512
+
+    private fun lowLatencyTrack(bufBytes: Int): AudioTrack =
+        AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(SR)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(bufBytes)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+
+    private fun minBufBytes(): Int = max(
+        AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT),
+        CHUNK * 2
+    )
+
+    // ---------- Motor en vivo (notas tocadas con el dedo) ----------
+
+    private class Voice(val buf: FloatArray) { var pos = 0 }
+
+    private val incoming = ConcurrentLinkedQueue<FloatArray>()
+    private val lock = Object()
+    @Volatile private var engineThread: Thread? = null
+    @Volatile private var prewarmed = false
+    private const val MAX_VOICES = 16
+    private const val IDLE_PAUSE_SEC = 8
+
+    /** Llamar al abrir la app: abre el audio y pre-calcula las notas. */
+    fun warmUp() {
+        ensureEngine()
+        if (prewarmed) return
+        prewarmed = true
+        Thread({
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            } catch (e: Exception) { }
+            // Primero la zona central (la más usada), luego hacia los extremos
+            val order = (PREWARM_LOW..PREWARM_HIGH).sortedBy { abs(it - 64) }
+            for (m in order) tapNote(m)
+        }, "HarmonyLabPrewarm").start()
+    }
+
+    private fun tapNote(m: Int): FloatArray = cache.getOrPut(m) { renderNote(m, TAP_HOLD, TAP_REL) }
+
+    private fun ensureEngine() {
+        if (engineThread != null) return
+        synchronized(this) {
+            if (engineThread != null) return
+            val t = Thread({ engineLoop() }, "HarmonyLabLive")
+            engineThread = t
+            t.start()
+        }
+    }
+
+    private fun engineLoop() {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+        } catch (e: Exception) { }
+        var track: AudioTrack? = null
+        try {
+            track = lowLatencyTrack(minBufBytes())
+            val voices = ArrayList<Voice>()
+            val mix = FloatArray(CHUNK)
+            val out = ShortArray(CHUNK)
+            var idleFrames = 0L
+            var playing = false
+            while (true) {
+                // Nada que tocar por un rato: pausar y dormir hasta la próxima nota
+                if (voices.isEmpty() && incoming.isEmpty() &&
+                    (!playing || idleFrames > IDLE_PAUSE_SEC.toLong() * SR)) {
+                    if (playing) {
+                        track.pause()
+                        track.flush()
+                        playing = false
+                    }
+                    synchronized(lock) {
+                        while (incoming.isEmpty()) lock.wait()
+                    }
+                }
+                while (true) {
+                    val b = incoming.poll() ?: break
+                    if (voices.size >= MAX_VOICES) voices.removeAt(0)
+                    voices.add(Voice(b))
+                }
+                if (!playing) {
+                    track.play()
+                    playing = true
+                }
+                java.util.Arrays.fill(mix, 0f)
+                val it = voices.iterator()
+                while (it.hasNext()) {
+                    val v = it.next()
+                    val n = min(CHUNK, v.buf.size - v.pos)
+                    for (i in 0 until n) mix[i] += v.buf[v.pos + i]
+                    v.pos += n
+                    if (v.pos >= v.buf.size) it.remove()
+                }
+                idleFrames = if (voices.isEmpty()) idleFrames + CHUNK else 0
+                for (i in 0 until CHUNK) {
+                    var x = mix[i]
+                    // Limitador suave: evita saturar cuando se juntan muchas notas
+                    if (x > 0.9f) x = 0.9f + 0.1f * tanh((x - 0.9f) / 0.1f)
+                    else if (x < -0.9f) x = -0.9f + 0.1f * tanh((x + 0.9f) / 0.1f)
+                    out[i] = (x * 32767f).toInt().coerceIn(-32767, 32767).toShort()
+                }
+                var off = 0
+                while (off < CHUNK) {
+                    val w = track.write(out, off, CHUNK - off)
+                    if (w < 0) throw IllegalStateException("write $w")
+                    off += w
+                }
+            }
+        } catch (e: Throwable) {
+        } finally {
+            try { track?.stop() } catch (e: Exception) { }
+            try { track?.release() } catch (e: Exception) { }
+            incoming.clear()
+            engineThread = null
+        }
+    }
+
+    private fun enqueue(buf: FloatArray) {
+        ensureEngine()
+        incoming.add(buf)
+        synchronized(lock) { lock.notifyAll() }
+    }
 
     /**
      * Secuencia en reproducción. Usa un flujo de audio continuo para poder cambiar
@@ -42,27 +190,9 @@ object PianoSynth {
         @Volatile private var totalWritten = 0L
 
         init {
-            val minBuf = AudioTrack.getMinBufferSize(
-                SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            val bufBytes = max(minBuf * 2, 16384)
-            track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SR)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(bufBytes)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+            // ~40 ms de colchón: suficiente para no cortarse, poco para no atrasarse
+            val bufBytes = max(minBufBytes() * 2, (SR / 25) * 2)
+            track = lowLatencyTrack(bufBytes)
             synchronized(segs) { segs.add(Seg(0L, firstBuf.size, firstBpm)) }
         }
 
@@ -146,25 +276,34 @@ object PianoSynth {
 
     /** Varias notas exactamente al mismo tiempo (acordes). */
     fun playChord(midis: IntArray) {
-        if (midis.isEmpty() || active.get() >= 12) return
-        active.incrementAndGet()
-        thread(name = "HarmonyLabAudio") {
-            try {
-                val bufs = midis.map { m -> cache.getOrPut(m) { renderNote(m, 1.3f, 0.7f) } }
-                val len = bufs.maxOf { it.size }
-                val mix = FloatArray(len)
-                for (b in bufs) for (i in b.indices) mix[i] += b[i]
-                val shorts = toShorts(mix)
-                val track = makeTrack(shorts.size)
-                track.write(shorts, 0, shorts.size)
-                track.play()
-                Thread.sleep(len * 1000L / SR + 150)
-                track.release()
-            } catch (e: Exception) {
-            } finally {
-                active.decrementAndGet()
-            }
+        if (midis.isEmpty()) return
+        ensureEngine()
+        // Nota ya calculada (lo normal tras abrir la app): sale al instante
+        val ready = midis.map { cache[it] }
+        if (ready.all { it != null }) {
+            enqueue(mixChord(ready.map { it!! }))
+            return
         }
+        Thread({
+            try {
+                enqueue(mixChord(midis.map { tapNote(it) }))
+            } catch (e: Exception) { }
+        }, "HarmonyLabRender").start()
+    }
+
+    /** Mezcla las notas de un acorde y baja el volumen si satura (como antes). */
+    private fun mixChord(bufs: List<FloatArray>): FloatArray {
+        if (bufs.size == 1) return bufs[0]
+        val len = bufs.maxOf { it.size }
+        val mix = FloatArray(len)
+        for (b in bufs) for (i in b.indices) mix[i] += b[i]
+        var peak = 0f
+        for (v in mix) peak = max(peak, abs(v))
+        if (peak > 0.92f) {
+            val s = 0.92f / peak
+            for (i in mix.indices) mix[i] *= s
+        }
+        return mix
     }
 
     /**
@@ -187,8 +326,12 @@ object PianoSynth {
         if (frames <= 0) return null
 
         val mix = FloatArray(frames)
+        // Notas iguales (mismo tono y duración) se calculan una sola vez
+        val local = HashMap<Long, FloatArray>()
         for (n in notes) {
-            val buf = renderNote(n.pitch, (n.length * spb).toFloat(), RELEASE)
+            val hold = (n.length * spb).toFloat()
+            val key = (n.pitch.toLong() shl 32) or (hold * 10000f).roundToLong()
+            val buf = local.getOrPut(key) { seqCache.get(key) ?: renderNote(n.pitch, hold, RELEASE).also { seqCache.put(key, it) } }
             val s0 = (n.start * spb * SR).toInt()
             for (i in buf.indices) {
                 var idx = s0 + i
@@ -271,22 +414,23 @@ object PianoSynth {
         }
     }
 
-    private fun makeTrack(sampleCount: Int): AudioTrack =
-        AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(SR)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(sampleCount * 2)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
+    /** Notas de la secuencia ya calculadas, para que darle Play otra vez sea rápido. */
+    private val seqCache = object {
+        private val map = LinkedHashMap<Long, FloatArray>(64, 0.75f, true)
+        private var total = 0L
+        private val limit = 6_000_000L   // muestras (~24 MB como máximo)
+        @Synchronized fun get(k: Long): FloatArray? = map[k]
+        @Synchronized fun put(k: Long, v: FloatArray) {
+            if (v.size > limit / 4) return
+            map.put(k, v)?.let { total -= it.size }
+            total += v.size
+            val it = map.entries.iterator()
+            while (total > limit && it.hasNext()) {
+                val e = it.next()
+                if (e.key == k) continue
+                total -= e.value.size
+                it.remove()
+            }
+        }
+    }
 }

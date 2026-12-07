@@ -423,6 +423,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PianoSynth.warmUp()
         window.statusBarColor = bg
         window.navigationBarColor = bg
 
