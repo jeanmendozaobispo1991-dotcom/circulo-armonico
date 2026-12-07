@@ -91,6 +91,12 @@ class ComposerView(context: Context) : View(context) {
     // Acorde que se arrastra
     private var chordToPlace = IntArray(0)
     private var chordName = ""
+
+    // Inversiones: 0 = fundamental, 1 = primera, 2 = segunda
+    private var inversion = 0
+    private var lastChordBase = IntArray(0)
+    private val invLabels = arrayOf("Fund", "1ª", "2ª")
+    private val invRect = Array(3) { RectF() }
     private var dragX = 0f
     private var dragY = 0f
 
@@ -527,6 +533,88 @@ class ComposerView(context: Context) : View(context) {
         wR = max(dp(20f), min((width - dp(24f)) / 2f, (bottom - top) / 2f))
         wcx = width / 2f
         wcy = (top + bottom) / 2f
+        // Achicar la rueda si choca con los botones de inversión
+        layoutInvButtons()
+        for (r in invRect) {
+            val nx = clampF(wcx, r.left, r.right)
+            val ny = clampF(wcy, r.top, r.bottom)
+            wR = max(dp(20f), min(wR, hypot(nx - wcx, ny - wcy) - dp(6f)))
+        }
+    }
+
+    // ---------- Inversiones ----------
+
+    /** Posición de los botones Fund / 1ª / 2ª. */
+    private fun layoutInvButtons() {
+        // Fila pequeña en la parte de arriba del recuadro de acordes, a la derecha
+        val w = dp(38f)
+        val gap = dp(4f)
+        for (k in 0 until 3) {
+            val l = width - dp(12f) - (3 - k) * w - (2 - k) * gap
+            invRect[k].set(l, dp(6f), l + w, dp(25f))
+        }
+    }
+
+    private fun invHit(x: Float, y: Float): Int {
+        layoutInvButtons()
+        val pad = dp(4f)
+        for (k in 0 until 3) {
+            val r = invRect[k]
+            if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) return k
+        }
+        return -1
+    }
+
+    private fun drawInvButtons(c: Canvas) {
+        layoutInvButtons()
+        for (k in 0 until 3) {
+            val r = invRect[k]
+            val sel = k == inversion
+            paint.style = Paint.Style.FILL
+            paint.color = if (sel) cInk else Color.WHITE
+            c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, paint)
+            if (!sel) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(1f)
+                paint.color = Color.rgb(200, 202, 212)
+                c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, paint)
+                paint.style = Paint.Style.FILL
+            }
+            paint.color = if (sel) Color.WHITE else cInk
+            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.textSize = dp(11f)
+            paint.textAlign = Paint.Align.CENTER
+            drawCentered(c, invLabels[k], r.centerX(), r.centerY())
+        }
+        paint.typeface = Typeface.DEFAULT
+    }
+
+    /** Aplica la inversión elegida a un acorde en posición fundamental. */
+    private fun withInversion(base: IntArray): IntArray {
+        val v = base.sortedArray()
+        for (i in 0 until inversion.coerceAtMost(v.size - 1)) {
+            v[0] += 12
+            v.sort()
+        }
+        // La 2ª inversión queda muy aguda: bajarla una octava
+        if (inversion > 0 && v.isNotEmpty() && v[0] >= 66) for (i in v.indices) v[i] -= 12
+        return v
+    }
+
+    /** Prepara el acorde a arrastrar, con la inversión elegida. */
+    private fun setChord(base: IntArray, name: String) {
+        lastChordBase = base
+        chordToPlace = withInversion(base)
+        chordName = if (inversion == 0) name else name + "/" + noteNames[chordToPlace[0] % 12]
+    }
+
+    private fun selectInversion(k: Int) {
+        inversion = k
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        // Escuchar el último acorde tocado (o el de la tonalidad) en esta inversión
+        val base = if (lastChordBase.isNotEmpty()) lastChordBase else chordNotes(majRoot(selectedKey), 0)
+        PianoSynth.playChord(withInversion(base))
+        invalidate()
     }
 
     private fun ringSegment(c: Canvas, rOut: Float, rIn: Float, center: Float, color: Int) {
@@ -568,7 +656,12 @@ class ComposerView(context: Context) : View(context) {
         if (expanded) {
             paint.color = Color.rgb(120, 126, 140)
             paint.textSize = dp(11f)
-            drawCentered(c, "CÍRCULO DE QUINTAS  •  " + keyNames[selectedKey] + " mayor  •  arrastra un acorde", width / 2f, dp(15f))
+            paint.textAlign = Paint.Align.LEFT
+            c.drawText(keyNames[selectedKey] + " mayor  •  arrastra un acorde", dp(14f),
+                dp(15f) - (paint.ascent() + paint.descent()) / 2f, paint)
+            paint.textAlign = Paint.Align.CENTER
+            drawInvButtons(c)
+            paint.typeface = Typeface.DEFAULT_BOLD
             val cw = (width - dp(24f)) / 7f
             for (k in 0 until 7) {
                 val l = dp(12f) + k * cw
@@ -590,9 +683,13 @@ class ComposerView(context: Context) : View(context) {
 
         paint.color = Color.rgb(120, 126, 140)
         paint.textSize = dp(11f)
-        drawCentered(c, "CÍRCULO DE QUINTAS", width / 2f, dp(15f))
+        paint.textAlign = Paint.Align.LEFT
+        c.drawText("CÍRCULO DE QUINTAS", dp(14f), dp(15f) - (paint.ascent() + paint.descent()) / 2f, paint)
+        paint.textAlign = Paint.Align.CENTER
 
         computeWheel(h)
+        drawInvButtons(c)
+        paint.typeface = Typeface.DEFAULT_BOLD
 
         paint.style = Paint.Style.FILL
         paint.color = Color.rgb(222, 222, 228)
@@ -891,8 +988,7 @@ class ComposerView(context: Context) : View(context) {
                 val px = wcx + cos(a).toFloat() * wR * 0.26f
                 val py = wcy + sin(a).toFloat() * wR * 0.26f
                 if (hypot(x - px, y - py) <= wR * 0.12f) {
-                    chordToPlace = deg[k].notes
-                    chordName = deg[k].name
+                    setChord(deg[k].notes, deg[k].name)
                     return true
                 }
             }
@@ -902,9 +998,9 @@ class ComposerView(context: Context) : View(context) {
         val p = (selectedKey + ((rel + 15.0) / 30.0).toInt() % 12) % 12
         selectedKey = p
         when {
-            dist > wR * 0.74f -> { chordToPlace = chordNotes(majRoot(p), 0); chordName = keyNames[p] }
-            dist > wR * 0.52f -> { chordToPlace = chordNotes(minRoot(p), 1); chordName = minorNames[p] }
-            else -> { chordToPlace = chordNotes(dimRoot(p), 2); chordName = dimNames[p] }
+            dist > wR * 0.74f -> setChord(chordNotes(majRoot(p), 0), keyNames[p])
+            dist > wR * 0.52f -> setChord(chordNotes(minRoot(p), 1), minorNames[p])
+            else -> setChord(chordNotes(dimRoot(p), 2), dimNames[p])
         }
         return true
     }
@@ -916,8 +1012,7 @@ class ComposerView(context: Context) : View(context) {
         val k = ((x - dp(12f)) / cw).toInt()
         if (k !in 0..6) return false
         val dg = degrees()[k]
-        chordToPlace = dg.notes
-        chordName = dg.name
+        setChord(dg.notes, dg.name)
         return true
     }
 
@@ -1089,7 +1184,13 @@ class ComposerView(context: Context) : View(context) {
                 handler.removeCallbacks(longPress)
 
                 if (e.y < split()) {
-                    val ok = if (expanded) pickChip(e.x, e.y) else pickChord(e.x, e.y)
+                    val inv = invHit(e.x, e.y)
+                    if (inv >= 0) {
+                        selectInversion(inv)
+                        mode = M_NONE
+                        return true
+                    }
+                    val ok =if (expanded) pickChip(e.x, e.y) else pickChord(e.x, e.y)
                     if (ok) {
                         mode = M_CHORD
                         disableFollow()
