@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Compositor de cumbia</title>
-<meta name="claude:search" content="Herramienta para armar progresiones de acordes de cumbia peruana: eliges tonalidad y modo, agregas grados y escuchas la progresión con acompañamiento típico de cumbia en piano o guitarra, con bajo y percusión. Cada acorde muestra su digitación en guitarra o sus teclas en el piano, y una cuadrícula del compás muestra el patrón rítmico del bajo y del acompañamiento en negras, corcheas y staccato. Incluye progresiones de éxitos de cumbia y un generador. Se puede transportar por medio tono, sugiere qué acordes siguen y exporta la canción como MIDI multipista para un DAW. Organizada en pestañas: Acordes, Ritmo, Éxitos y Canción, donde se ordenan las partes (intro, estrofa, coro, puente) y se reproduce la canción completa. Estilo afiche chicha, colores fluorescentes sobre negro.">
+<meta name="claude:search" content="Herramienta para armar progresiones de acordes de cumbia peruana: eliges tonalidad y modo, agregas grados y escuchas la progresión con acompañamiento típico de cumbia en piano o guitarra, con bajo y percusión. Cada acorde muestra su digitación en guitarra o sus teclas en el piano, y una cuadrícula del compás muestra el patrón rítmico del bajo y del acompañamiento en negras, corcheas y staccato. Incluye progresiones de éxitos de cumbia y un generador. Se puede transportar por medio tono, sugiere qué acordes siguen y exporta la canción como MIDI multipista para un DAW. Incluye tres canciones de ejemplo completas. Organizada en pestañas: Acordes, Ritmo, Éxitos y Canción, donde se ordenan las partes (intro, estrofa, coro, puente) y se reproduce la canción completa. Estilo afiche chicha, colores fluorescentes sobre negro.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -226,6 +226,20 @@ header{padding:clamp(16px,2.5vw,28px) max(4vw,16px) 12px}
 .newp{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:16px}
 </style>
 <section class="panel" id="p-cancion" role="tabpanel" aria-labelledby="t-cancion" hidden>
+<style>
+.demos{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:26px}
+.demo{border:2px solid var(--line);border-left:8px solid;border-radius:12px;padding:12px;background:var(--pan);display:flex;flex-direction:column;gap:6px}
+.demo b{font-size:17px}
+.demo .meta{font-size:14px;color:var(--yl)}
+.demo p{margin:0;font-size:14px;color:var(--mute)}
+.demo .btn{align-self:flex-start;min-height:40px;padding:6px 14px;font-size:14px}
+.demo .btn.warn{border-color:var(--pk);color:var(--pk)}
+</style>
+<div class="band" style="padding-bottom:0"><div class="wrap">
+  <h2 style="color:var(--gr)">Proyectos de ejemplo</h2>
+  <p class="note" style="margin:-4px 0 12px">Canciones completas para ver cómo funciona todo: cárgalas, escúchalas y edita cualquier parte. Cargar una reemplaza tu canción actual.</p>
+  <div class="demos" id="demos"></div>
+</div></div>
 <div class="band"><div class="wrap">
   <div class="sp">
     <div><button id="songplay" aria-pressed="false">▶ Reproducir canción</button></div>
@@ -290,6 +304,19 @@ const CNT=['1','y','2','y','3','y','4','y'];
 const $=id=>document.getElementById(id);
 const DEFP=()=>[{id:'pa',name:'Intro',prog:['i','VI','III','VII'],bp:4,pp:2,gp:2,reps:1},{id:'pb',name:'Estrofa',prog:['i','VI','III','VII'],bp:0,pp:0,gp:0,reps:2},{id:'pc',name:'Coro',prog:['iv','VI','III','VII'],bp:2,pp:1,gp:1,reps:2},{id:'pd',name:'Puente',prog:['VI','III','VII','V7'],bp:5,pp:0,gp:2,reps:1}];
 let S={root:2,mode:'m',inst:'p',prog:['i','VI','III','VII'],bpm:110,bp:0,pp:0,gp:0,tab:'acordes',parts:DEFP(),order:['pa','pb','pc','pb','pc','pd','pc'],cur:'pb'};
+const DEMOS=[
+ {n:'Cumbia de desamor',st:'estilo La Bella Luz',root:2,mode:'m',inst:'p',bpm:110,c:'--pk',d:'Re menor, piano a contratiempo. Intro suave, estrofa con tumbao, coro con bajo en corcheas staccato y puente que vuelve con V7.',
+  parts:[{id:'da',name:'Intro',prog:['i','VI','III','VII'],bp:4,pp:2,gp:2,reps:1},{id:'db',name:'Estrofa',prog:['i','VI','III','VII'],bp:0,pp:0,gp:0,reps:2},{id:'dc',name:'Coro',prog:['iv','VI','III','VII'],bp:2,pp:1,gp:1,reps:2},{id:'dd',name:'Puente',prog:['VI','III','VII','V7'],bp:5,pp:0,gp:2,reps:1}],
+  order:['da','db','dc','db','dc','dd','dc'],cur:'db'},
+ {n:'Sanjuanera norteña',st:'estilo Corazón Serrano',root:11,mode:'m',inst:'g',bpm:118,c:'--yl',d:'Si menor, guitarra. Intro con punteo chicha, estrofa tónica–dominante con bajo-rasgueo y coro sanjuanero con el V7 empujando a la tónica.',
+  parts:[{id:'sa',name:'Intro',prog:['i','III','VII','III','V7','i'],bp:1,pp:0,gp:2,reps:1},{id:'sb',name:'Estrofa',prog:['i','V7','i','III','V7','i'],bp:0,pp:0,gp:0,reps:2},{id:'sc',name:'Coro',prog:['i','III','VII','III','V7','i'],bp:3,pp:0,gp:1,reps:2},{id:'sd',name:'Instrumental',prog:['VI','VII','III','V7'],bp:2,pp:0,gp:2,reps:1}],
+  order:['sa','sb','sc','sd','sb','sc','sc'],cur:'sb'},
+ {n:'Romántica en mayor',st:'estilo Amor Rebelde',root:7,mode:'M',inst:'p',bpm:104,c:'--cy',d:'Sol mayor, piano. Círculo I–vi–ii–V en la estrofa, escalera I–iii–ii–IV–V en el coro y un puente de despecho estilo “No Eres Único”.',
+  parts:[{id:'ra',name:'Intro',prog:['I','vi','ii','V'],bp:4,pp:2,gp:2,reps:1},{id:'rb',name:'Estrofa',prog:['I','vi','ii','V'],bp:0,pp:0,gp:0,reps:2},{id:'rc',name:'Coro',prog:['I','iii','ii','IV','V'],bp:1,pp:1,gp:1,reps:2},{id:'rd',name:'Puente',prog:['IV','V','I','V','vi','IV','V','I'],bp:5,pp:0,gp:0,reps:1}],
+  order:['ra','rb','rc','rb','rc','rd','rc'],cur:'rb'}];
+let armed=-1,armT=null;
+function rDemos(){$('demos').innerHTML=DEMOS.map((D,i)=>`<div class="demo" style="border-left-color:var(${D.c})"><b>${D.n}</b><span class="meta">${D.st} · ${NF[D.root]} ${D.mode==='m'?'menor':'mayor'} · ${D.bpm} BPM · ${D.inst==='p'?'piano':'guitarra'}</span><p>${D.d}</p><button class="btn${armed===i?' warn':''}" data-demo="${i}">${armed===i?'Pulsa otra vez para reemplazar tu canción':'Cargar ejemplo'}</button></div>`).join('')}
+function loadDemo(i){const D=DEMOS[i];stop();Object.assign(S,{root:D.root,mode:D.mode,inst:D.inst,bpm:D.bpm,parts:JSON.parse(JSON.stringify(D.parts)),order:[...D.order]});armed=-1;loadPart(D.cur);rDemos();$('songnow').textContent='Cargado: '+D.n+'. Pulsa “Reproducir canción”.'}
 const MAP={m:{i:'I','ii°':'ii',III:'iii',iv:'IV',v:'V',V7:'V7',VI:'vi',VII:'vii°'},M:{I:'i',ii:'ii°',iii:'III',IV:'iv',V:'v',V7:'V7',vi:'VI','vii°':'VII'}};
 let hist=[];
 try{const s=JSON.parse(localStorage.getItem('cumbia-comp-v5'));if(s&&s.prog&&s.parts&&s.parts.length)S=Object.assign(S,s)}catch(e){}
@@ -544,6 +571,7 @@ document.body.addEventListener('click',e=>{
  if(b.dataset.p!==undefined){const p=PRE[+b.dataset.p];if(p.m!==S.mode){const o=S.mode;S.mode=p.m;convertMode(o)}push();S.root=p.k;S.prog=[...p.p];render();showTab('acordes');msg(p.n+' cargada en '+part().name+': '+p.r+'.');return}
  if(b.dataset.m){if(S.mode!==b.dataset.m){const o=S.mode;S.mode=b.dataset.m;convertMode(o);hist=[];render();msg('Modo '+(S.mode==='m'?'menor':'mayor')+': cada grado de todas las partes se cambió por su equivalente. Revisa cómo suena.')}return}
  if(b.dataset.t){showTab(b.dataset.t);return}
+ if(b.dataset.demo!==undefined){const i=+b.dataset.demo;if(armed===i){loadDemo(i);return}armed=i;rDemos();clearTimeout(armT);armT=setTimeout(()=>{armed=-1;rDemos()},5000);return}
  const id=b.dataset.ea||b.dataset.er||b.dataset.pl;
  if(id){syncPart();loadPart(id);if(b.dataset.pl){stop();start('loop');return}showTab(b.dataset.ea?'acordes':'ritmo');scrollTo(0,0);return}
  if(b.dataset.rm||b.dataset.rp){const P=part(b.dataset.rm||b.dataset.rp);P.reps=Math.min(8,Math.max(1,P.reps+(b.dataset.rp?1:-1)));srender();save();return}
@@ -577,6 +605,7 @@ $('gen').onclick=()=>{push();S.prog=gen();render();msg('Progresión generada: '+
 $('copy').onclick=()=>{const t=$('keyname').textContent+': '+S.prog.map(d=>chord(d)+' ('+d+')').join(' – ');if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>msg('Acordes copiados.'),()=>msg(t));else msg(t)};
 if(!part())S.cur=S.parts[0].id;
 loadPart(S.cur);
+rDemos();
 showTab((location.hash||'').slice(1)||S.tab);
 addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 }
