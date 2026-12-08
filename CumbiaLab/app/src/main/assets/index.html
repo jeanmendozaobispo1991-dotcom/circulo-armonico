@@ -254,7 +254,6 @@ header{padding:clamp(16px,2.5vw,28px) max(4vw,16px) 12px}
   <div class="parts" id="parts"></div>
   <div class="newp"><div class="f"><label for="newname">Nueva parte</label><select id="newname"><option>Intro</option><option>Estrofa</option><option>Pre-coro</option><option>Coro</option><option>Puente</option><option>Instrumental</option><option>Final</option></select></div><button class="btn" id="addpart">+ Agregar parte</button></div>
   <p class="note" id="midnote">El MIDI se descarga dentro de un .zip: descomprímelo y arrastra el .mid a tu DAW (FL Studio, Ableton, Reaper, Cubase…). Trae pistas separadas de bajo, piano o guitarra y percusión (canal 10, mapa General MIDI), el tempo y marcadores con el nombre de cada parte.</p>
-  <p class="note">Ejemplo cargado: una canción en Re menor armada con las progresiones de “Y Qué Pasó”.</p>
 </div></div>
 </section>
 
@@ -303,7 +302,7 @@ const LBL={T:'T','5':'5ª','8':'8ª',ap:'→',A:'acorde',R:'rasg.',B1:'bordón',
 const CNT=['1','y','2','y','3','y','4','y'];
 const $=id=>document.getElementById(id);
 const DEFP=()=>[{id:'pa',name:'Intro',prog:['i','VI','III','VII'],bp:4,pp:2,gp:2,reps:1},{id:'pb',name:'Estrofa',prog:['i','VI','III','VII'],bp:0,pp:0,gp:0,reps:2},{id:'pc',name:'Coro',prog:['iv','VI','III','VII'],bp:2,pp:1,gp:1,reps:2},{id:'pd',name:'Puente',prog:['VI','III','VII','V7'],bp:5,pp:0,gp:2,reps:1}];
-let S={root:2,mode:'m',inst:'p',prog:['i','VI','III','VII'],bpm:110,bp:0,pp:0,gp:0,tab:'acordes',parts:DEFP(),order:['pa','pb','pc','pb','pc','pd','pc'],cur:'pb'};
+let S={root:2,mode:'m',inst:'p',prog:['i','VI','III','VII'],bpm:110,bp:0,pp:0,gp:0,tab:'acordes',parts:DEFP(),order:['pa','pb','pc','pb','pc','pd','pc'],cur:'pb',demo:0};
 const DEMOS=[
  {n:'Cumbia de desamor',st:'estilo La Bella Luz',root:2,mode:'m',inst:'p',bpm:110,c:'--pk',d:'Re menor, piano a contratiempo. Intro suave, estrofa con tumbao, coro con bajo en corcheas staccato y puente que vuelve con V7.',
   parts:[{id:'da',name:'Intro',prog:['i','VI','III','VII'],bp:4,pp:2,gp:2,reps:1},{id:'db',name:'Estrofa',prog:['i','VI','III','VII'],bp:0,pp:0,gp:0,reps:2},{id:'dc',name:'Coro',prog:['iv','VI','III','VII'],bp:2,pp:1,gp:1,reps:2},{id:'dd',name:'Puente',prog:['VI','III','VII','V7'],bp:5,pp:0,gp:2,reps:1}],
@@ -314,13 +313,15 @@ const DEMOS=[
  {n:'Romántica en mayor',st:'estilo Amor Rebelde',root:7,mode:'M',inst:'p',bpm:104,c:'--cy',d:'Sol mayor, piano. Círculo I–vi–ii–V en la estrofa, escalera I–iii–ii–IV–V en el coro y un puente de despecho estilo “No Eres Único”.',
   parts:[{id:'ra',name:'Intro',prog:['I','vi','ii','V'],bp:4,pp:2,gp:2,reps:1},{id:'rb',name:'Estrofa',prog:['I','vi','ii','V'],bp:0,pp:0,gp:0,reps:2},{id:'rc',name:'Coro',prog:['I','iii','ii','IV','V'],bp:1,pp:1,gp:1,reps:2},{id:'rd',name:'Puente',prog:['IV','V','I','V','vi','IV','V','I'],bp:5,pp:0,gp:0,reps:1}],
   order:['ra','rb','rc','rb','rc','rd','rc'],cur:'rb'}];
-let armed=-1,armT=null;
-function rDemos(){$('demos').innerHTML=DEMOS.map((D,i)=>`<div class="demo" style="border-left-color:var(${D.c})"><b>${D.n}</b><span class="meta">${D.st} · ${NF[D.root]} ${D.mode==='m'?'menor':'mayor'} · ${D.bpm} BPM · ${D.inst==='p'?'piano':'guitarra'}</span><p>${D.d}</p><button class="btn${armed===i?' warn':''}" data-demo="${i}">${armed===i?'Pulsa otra vez para reemplazar tu canción':'Cargar ejemplo'}</button></div>`).join('')}
-function loadDemo(i){const D=DEMOS[i];stop();Object.assign(S,{root:D.root,mode:D.mode,inst:D.inst,bpm:D.bpm,parts:JSON.parse(JSON.stringify(D.parts)),order:[...D.order]});armed=-1;loadPart(D.cur);rDemos();$('songnow').textContent='Cargado: '+D.n+'. Pulsa “Reproducir canción”.'}
+let backup=null;
+function rDemos(){$('demos').innerHTML=DEMOS.map((D,i)=>`<div class="demo" style="border-left-color:var(${D.c})"><b>${D.n}</b><span class="meta">${D.st} · ${NF[D.root]} ${D.mode==='m'?'menor':'mayor'} · ${D.bpm} BPM · ${D.inst==='p'?'piano':'guitarra'}</span><p>${D.d}</p><button class="btn${S.demo===i?' warn':''}" data-demo="${i}">${S.demo===i?'✓ Cargado · volver a cargar':'Cargar ejemplo'}</button></div>`).join('')+(backup?'<div class="demo" style="border-left-color:var(--line)"><b>Tu canción anterior</b><p>Se guardó antes de cargar el ejemplo.</p><button class="btn" id="undodemo">Volver a mi canción</button></div>':'')}
+const snap=()=>JSON.stringify({root:S.root,mode:S.mode,inst:S.inst,bpm:S.bpm,parts:S.parts,order:S.order,cur:S.cur,demo:S.demo});
+function loadDemo(i){const D=DEMOS[i];stop();syncPart();const D0=DEMOS[S.demo],same=D0&&JSON.stringify(S.parts)===JSON.stringify(D0.parts)&&JSON.stringify(S.order)===JSON.stringify(D0.order)&&S.root===D0.root&&S.mode===D0.mode;if(!same)backup=snap();Object.assign(S,{root:D.root,mode:D.mode,inst:D.inst,bpm:D.bpm,parts:JSON.parse(JSON.stringify(D.parts)),order:[...D.order],demo:i});loadPart(D.cur);rDemos();$('songnow').textContent='✓ Cargado: '+D.n+' ('+keyName()+', '+D.bpm+' BPM). Pulsa “Reproducir canción”.';$('ord').scrollIntoView({behavior:'smooth',block:'start'})}
+function undoDemo(){if(!backup)return;stop();const b=JSON.parse(backup);Object.assign(S,b);backup=null;loadPart(S.cur);rDemos();$('songnow').textContent='Volviste a tu canción.'}
 const MAP={m:{i:'I','ii°':'ii',III:'iii',iv:'IV',v:'V',V7:'V7',VI:'vi',VII:'vii°'},M:{I:'i',ii:'ii°',iii:'III',IV:'iv',V:'v',V7:'V7',vi:'VI','vii°':'VII'}};
 let hist=[];
-try{const s=JSON.parse(localStorage.getItem('cumbia-comp-v5'));if(s&&s.prog&&s.parts&&s.parts.length)S=Object.assign(S,s)}catch(e){}
-const save=()=>{try{localStorage.setItem('cumbia-comp-v5',JSON.stringify(S))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('cumbia-comp-v6'));if(s&&s.prog&&s.parts&&s.parts.length)S=Object.assign(S,s)}catch(e){}
+const save=()=>{try{localStorage.setItem('cumbia-comp-v6',JSON.stringify(S))}catch(e){}};
 const flat=()=>S.mode==='M'?[5,10,3,8,1].includes(S.root):[2,7,0,5,10,3].includes(S.root);
 const dinfo=d=>DEG[S.mode].find(x=>x[0]===d);
 const pcq=d=>{const x=dinfo(d);return[(S.root+x[1])%12,x[2]]};
@@ -571,7 +572,8 @@ document.body.addEventListener('click',e=>{
  if(b.dataset.p!==undefined){const p=PRE[+b.dataset.p];if(p.m!==S.mode){const o=S.mode;S.mode=p.m;convertMode(o)}push();S.root=p.k;S.prog=[...p.p];render();showTab('acordes');msg(p.n+' cargada en '+part().name+': '+p.r+'.');return}
  if(b.dataset.m){if(S.mode!==b.dataset.m){const o=S.mode;S.mode=b.dataset.m;convertMode(o);hist=[];render();msg('Modo '+(S.mode==='m'?'menor':'mayor')+': cada grado de todas las partes se cambió por su equivalente. Revisa cómo suena.')}return}
  if(b.dataset.t){showTab(b.dataset.t);return}
- if(b.dataset.demo!==undefined){const i=+b.dataset.demo;if(armed===i){loadDemo(i);return}armed=i;rDemos();clearTimeout(armT);armT=setTimeout(()=>{armed=-1;rDemos()},5000);return}
+ if(b.dataset.demo!==undefined){loadDemo(+b.dataset.demo);return}
+ if(b.id==='undodemo'){undoDemo();return}
  const id=b.dataset.ea||b.dataset.er||b.dataset.pl;
  if(id){syncPart();loadPart(id);if(b.dataset.pl){stop();start('loop');return}showTab(b.dataset.ea?'acordes':'ritmo');scrollTo(0,0);return}
  if(b.dataset.rm||b.dataset.rp){const P=part(b.dataset.rm||b.dataset.rp);P.reps=Math.min(8,Math.max(1,P.reps+(b.dataset.rp?1:-1)));srender();save();return}
