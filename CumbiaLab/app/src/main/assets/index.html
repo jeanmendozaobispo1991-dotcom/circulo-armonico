@@ -326,17 +326,17 @@ const PSYM={L:'━',s:'•',S:'S',O:'O',o:'o',t:'·',a:'▲',n:'▲'};const PSY2
 const LBL={T:'T','5':'5ª','8':'8ª','5b':'5ª↓',nx:'→T',ap:'→',A:'acorde',R:'rasg.',B1:'bordón',B2:'bordón',n1:'1',n2:'2',n3:'3',n4:'4'};
 const CNT=['1','y','2','y','3','y','4','y'];
 const $=id=>document.getElementById(id);
-const DEFP=()=>[{id:'pa',name:'Intro',prog:['i','VI','III','VII'],bp:6,pp:2,gp:2,ps:4,reps:2},{id:'pb',name:'Estrofa',prog:['i','VI','III','VII'],bp:1,pp:0,gp:0,ps:0,reps:3},{id:'pc',name:'Coro',prog:['iv','VI','III','VII'],bp:5,pp:1,gp:1,ps:0,reps:3},{id:'pd',name:'Puente',prog:['VI','III','VII','V7'],bp:2,pp:3,gp:2,ps:3,reps:2}];
+const DEFP=()=>[{id:'pa',name:'Intro',prog:['i','VI','III','VII'],bp:6,pp:2,gp:2,ps:0,reps:1},{id:'pb',name:'Estrofa',prog:['i','VI','III','VII'],bp:1,pp:0,gp:0,ps:0,reps:2},{id:'pc',name:'Coro',prog:['iv','VI','III','VII'],bp:5,pp:1,gp:1,ps:0,reps:2},{id:'pd',name:'Puente',prog:['VI','III','VII','V7'],bp:2,pp:3,gp:2,ps:0,reps:1}];
 let S={ps:0,root:2,mode:'m',inst:'p',prog:['i','VI','III','VII'],bpm:110,bp:0,pp:0,gp:0,tab:'acordes',parts:DEFP(),order:['pa','pb','pc','pb','pc','pd','pc'],cur:'pb',demo:0};
 const DEMOS=[
  {n:'Cumbia de desamor',st:'estilo La Bella Luz',root:2,mode:'m',inst:'p',bpm:110,c:'--pk',d:'Re menor, piano. Intro suave, estrofa con bajo tónica–quinta y pasada cromática, coro con tumbao salsero y campana, puente con batería.',
-  parts:[{id:'da',name:'Intro',prog:['i','VI','III','VII'],bp:6,pp:2,gp:2,ps:4,reps:2},{id:'db',name:'Estrofa',prog:['i','VI','III','VII'],bp:1,pp:0,gp:0,ps:0,reps:3},{id:'dc',name:'Coro',prog:['iv','VI','III','VII'],bp:5,pp:1,gp:1,ps:0,reps:3},{id:'dd',name:'Puente',prog:['VI','III','VII','V7'],bp:2,pp:3,gp:2,ps:3,reps:2}],
+  parts:[{id:'da',name:'Intro',prog:['i','VI','III','VII'],bp:6,pp:2,gp:2,ps:0,reps:1},{id:'db',name:'Estrofa',prog:['i','VI','III','VII'],bp:1,pp:0,gp:0,ps:0,reps:2},{id:'dc',name:'Coro',prog:['iv','VI','III','VII'],bp:5,pp:1,gp:1,ps:0,reps:2},{id:'dd',name:'Puente',prog:['VI','III','VII','V7'],bp:2,pp:3,gp:2,ps:0,reps:1}],
   order:['da','db','dc','db','dc','dd','dc'],cur:'db'},
  {n:'Sanjuanera norteña',st:'estilo Corazón Serrano',root:11,mode:'m',inst:'g',bpm:118,c:'--yl',d:'Si menor, guitarra. Intro con punteo chicha, estrofa con bajo tónica-quinta-octava, coro con batería y un instrumental con campana.',
-  parts:[{id:'sa',name:'Intro',prog:['i','III','VII','III','V7','i'],bp:3,pp:0,gp:2,ps:1,reps:2},{id:'sb',name:'Estrofa',prog:['i','V7','i','III','V7','i'],bp:2,pp:0,gp:0,ps:0,reps:3},{id:'sc',name:'Coro',prog:['i','III','VII','III','V7','i'],bp:1,pp:0,gp:1,ps:0,reps:3},{id:'sd',name:'Instrumental',prog:['VI','VII','III','V7'],bp:4,pp:0,gp:2,ps:2,reps:2}],
+  parts:[{id:'sa',name:'Intro',prog:['i','III','VII','III','V7','i'],bp:3,pp:0,gp:2,ps:0,reps:1},{id:'sb',name:'Estrofa',prog:['i','V7','i','III','V7','i'],bp:2,pp:0,gp:0,ps:0,reps:2},{id:'sc',name:'Coro',prog:['i','III','VII','III','V7','i'],bp:1,pp:0,gp:1,ps:0,reps:2},{id:'sd',name:'Instrumental',prog:['VI','VII','III','V7'],bp:4,pp:0,gp:2,ps:0,reps:1}],
   order:['sa','sb','sc','sd','sb','sc','sc'],cur:'sb'},
  {n:'Romántica en mayor',st:'estilo Amor Rebelde',root:7,mode:'M',inst:'p',bpm:104,c:'--cy',d:'Sol mayor, piano. Percusión suave en intro y estrofa, coro con la base completa y puente con pasada cromática y campana.',
-  parts:[{id:'ra',name:'Intro',prog:['I','vi','ii','V'],bp:6,pp:2,gp:2,ps:4,reps:2},{id:'rb',name:'Estrofa',prog:['I','vi','ii','V'],bp:0,pp:3,gp:0,ps:4,reps:3},{id:'rc',name:'Coro',prog:['I','iii','ii','IV','V'],bp:4,pp:0,gp:1,ps:0,reps:3},{id:'rd',name:'Puente',prog:['IV','V','I','V','vi','IV','V','I'],bp:1,pp:1,gp:0,ps:2,reps:2}],
+  parts:[{id:'ra',name:'Intro',prog:['I','vi','ii','V'],bp:6,pp:2,gp:2,ps:0,reps:1},{id:'rb',name:'Estrofa',prog:['I','vi','ii','V'],bp:0,pp:3,gp:0,ps:0,reps:2},{id:'rc',name:'Coro',prog:['I','iii','ii','IV','V'],bp:4,pp:0,gp:1,ps:0,reps:2},{id:'rd',name:'Puente',prog:['IV','V','I','V','vi','IV','V','I'],bp:1,pp:1,gp:0,ps:0,reps:1}],
   order:['ra','rb','rc','rb','rc','rd','rc'],cur:'rb'}];
 let backup=null;
 function rDemos(){$('demos').innerHTML=DEMOS.map((D,i)=>`<div class="demo" style="border-left-color:var(${D.c})"><b>${D.n}</b><span class="meta">${D.st} · ${NF[D.root]} ${D.mode==='m'?'menor':'mayor'} · ${D.bpm} BPM · ${D.inst==='p'?'piano':'guitarra'}</span><p>${D.d}</p><button class="btn${S.demo===i?' warn':''}" data-demo="${i}">${S.demo===i?'✓ Cargado · volver a cargar':'Cargar ejemplo'}</button></div>`).join('')+(backup?'<div class="demo" style="border-left-color:var(--line)"><b>Tu canción anterior</b><p>Se guardó antes de cargar el ejemplo.</p><button class="btn" id="undodemo">Volver a mi canción</button></div>':'')}
@@ -345,8 +345,8 @@ function loadDemo(i){const D=DEMOS[i];stop();syncPart();const D0=DEMOS[S.demo],s
 function undoDemo(){if(!backup)return;stop();const b=JSON.parse(backup);Object.assign(S,b);backup=null;loadPart(S.cur);rDemos();$('songnow').textContent='Volviste a tu canción.'}
 const MAP={m:{i:'I','ii°':'ii',III:'iii',iv:'IV',v:'V',V7:'V7',VI:'vi',VII:'vii°'},M:{I:'i',ii:'ii°',iii:'III',IV:'iv',V:'v',V7:'V7',vi:'VI','vii°':'VII'}};
 let hist=[];
-try{const s=JSON.parse(localStorage.getItem('cumbia-comp-v9'));if(s&&s.prog&&s.parts&&s.parts.length)S=Object.assign(S,s)}catch(e){}
-const save=()=>{try{localStorage.setItem('cumbia-comp-v9',JSON.stringify(S))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('cumbia-comp-v10'));if(s&&s.prog&&s.parts&&s.parts.length)S=Object.assign(S,s)}catch(e){}
+const save=()=>{try{localStorage.setItem('cumbia-comp-v10',JSON.stringify(S))}catch(e){}};
 const flat=()=>S.mode==='M'?[5,10,3,8,1].includes(S.root):[2,7,0,5,10,3].includes(S.root);
 const dinfo=d=>DEG[S.mode].find(x=>x[0]===d);
 const pcq=d=>{const x=dinfo(d);return[(S.root+x[1])%12,x[2]]};
@@ -478,7 +478,8 @@ function slice(name,u,t,sp,lbpm){const b=BUF[name];if(!b)return false;const L=60
  const d=Math.min(L,sp/2)+.003,src=ctx.createBufferSource(),v=ctx.createGain();src.buffer=b;src.connect(v);v.connect(out);
  v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(.5,t+.002);v.gain.setValueAtTime(.5,t+d-.004);v.gain.linearRampToValueAtTime(0,t+d);
  src.start(t,off,d+.005);return true}
-function playPerc(t,s,sp,ps,k){const P0=PERC[ps]||PERC[0];if(P0.loop&&BUF[P0.loop]){const base=((k||0)%P0.bars)*16;slice(P0.loop,base+2*s,t,sp,P0.lbpm);slice(P0.loop,base+2*s+1,t+sp/2,sp,P0.lbpm);return}
+let loopWarn=false;
+function playPerc(t,s,sp,ps,k){const P0=PERC[ps]||PERC[0];if(P0.loop&&!BUF[P0.loop]){if(!loopWarn){loopWarn=true;$('nowc').textContent='No cargó el loop'}return}if(P0.loop){const base=((k||0)%P0.bars)*16;slice(P0.loop,base+2*s,t,sp,P0.lbpm);slice(P0.loop,base+2*s+1,t+sp/2,sp,P0.lbpm);return}
  const P=P0.loop?PERC[1]:P0,H=()=>(Math.random()-.5)*.016,V=()=>.85+Math.random()*.3;
  for(const e of P.ev){const u=e[0];if(u!==2*s&&u!==2*s+1)continue;const tt=t+(u-2*s)*sp/2+H();
   if(e[1]==='g'){if(!(sReady&&drum(e[2]==='L'?74:73,tt,(e[2]==='L'?.62:.42)*(e[3]?1.25:1)*V())))guiro(tt,e[2]==='L')}
