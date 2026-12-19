@@ -4,10 +4,14 @@ import kotlin.math.abs
 
 /** Intervalos expresados en grados diatónicos desde la nota de la melodía. */
 enum class HarmonyInterval(val label: String, val diatonicSteps: Int) {
-    THIRD("Tercera diatónica", 2),
-    FIFTH("Quinta diatónica", 4),
-    SIXTH("Sexta diatónica", 5),
-    OCTAVE("Octava", 7)
+    THIRD_UP("Tercera arriba", 2),
+    THIRD_DOWN("Tercera abajo", -2),
+    FIFTH_UP("Quinta arriba", 4),
+    FIFTH_DOWN("Quinta abajo", -4),
+    SIXTH_UP("Sexta arriba", 5),
+    SIXTH_DOWN("Sexta abajo", -5),
+    OCTAVE_UP("Octava arriba", 7),
+    OCTAVE_DOWN("Octava abajo", -7)
 }
 
 /**
