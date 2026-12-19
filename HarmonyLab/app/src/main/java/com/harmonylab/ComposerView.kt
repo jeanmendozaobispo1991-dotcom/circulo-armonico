@@ -209,6 +209,21 @@ class ComposerView(context: Context) : View(context) {
     fun setExpanded(value: Boolean) { expanded = value; clampScroll(); invalidate() }
     fun notesSnapshot(): List<NoteEvent> = notes.map { it.copy() }
 
+    /** Añade una voz generada al piano roll como notas editables y deshacibles. */
+    fun addNotes(additions: List<NoteEvent>): Int {
+        val valid = additions.filter {
+            it.pitch in MIN_P..MAX_P && it.start >= 0f && it.start < TOTAL &&
+                it.length > 0f && it.start + it.length <= TOTAL
+        }
+        if (valid.isEmpty()) return 0
+        saveHistory()
+        notes.addAll(valid.map { it.copy() })
+        invalidate()
+        scheduleLive()
+        onEdited?.invoke()
+        return valid.size
+    }
+
     fun notesCount(): Int = notes.size
     fun getKey(): Int = selectedKey
     fun setKey(k: Int) { selectedKey = k.coerceIn(0, 11); invalidate() }
