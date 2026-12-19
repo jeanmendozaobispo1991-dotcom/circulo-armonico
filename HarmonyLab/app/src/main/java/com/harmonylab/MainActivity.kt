@@ -313,6 +313,35 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ---------- Armonización de melodías ----------
+    private fun showHarmonizeDialog() {
+        if (composer.notesCount() == 0) {
+            toast("Primero crea o importa una melodía")
+            return
+        }
+        val choices = HarmonyInterval.values()
+        val labels = choices.map { it.label }.toTypedArray()
+        var selected = 0
+        AlertDialog.Builder(this)
+            .setTitle("Armonizar melodía")
+            .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
+            .setMessage("Añadirá una segunda voz siguiendo la escala de la tonalidad seleccionada.")
+            .setPositiveButton("Añadir voz") { _, _ ->
+                val generated = MelodyHarmonizer.generate(
+                    composer.notesSnapshot(), composer.getKey(), choices[selected]
+                )
+                val added = composer.addNotes(generated)
+                if (added > 0) {
+                    toast("Se añadieron $added notas de armonía")
+                    refreshTitle()
+                } else {
+                    toast("No se pudieron generar notas dentro del rango")
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
     // ---------- Importar MIDI ----------
     private fun importMidi() {
         if (composer.notesCount() == 0) {
@@ -560,6 +589,7 @@ class MainActivity : Activity() {
         val export = styledButton("Exportar MIDI", accent) {
             MidiExporter.share(this@MainActivity, composer.notesSnapshot())
         }
+        val harmonize = styledButton("Armonizar", panel) { showHarmonizeDialog() }
         val ap = { left: Int, right: Int ->
             LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 topMargin = dp(8); leftMargin = dp(left); rightMargin = dp(right)
@@ -567,7 +597,8 @@ class MainActivity : Activity() {
         }
         actions.addView(undo, ap(0, 4))
         actions.addView(project, ap(4, 4))
-        actions.addView(export, ap(4, 0))
+        actions.addView(export, ap(4, 3))
+        actions.addView(harmonize, ap(3, 0))
         page.addView(actions)
 
         setContentView(page)
