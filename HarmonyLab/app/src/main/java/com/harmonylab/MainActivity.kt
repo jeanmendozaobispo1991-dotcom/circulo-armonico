@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var loopButton: Button
     private lateinit var followButton: Button
     private lateinit var projectLabel: TextView
+    private lateinit var harmonizeButton: Button
 
     private var loopOn = false
     private var followOn = false
@@ -314,9 +315,9 @@ class MainActivity : Activity() {
     }
 
     // ---------- Armonización de melodías ----------
-    private fun showHarmonizeDialog() {
-        if (composer.notesCount() == 0) {
-            toast("Primero crea o importa una melodía")
+    private fun showHarmonizeDialog(melody: List<NoteEvent>) {
+        if (melody.isEmpty()) {
+            toast("Selecciona al menos una nota")
             return
         }
         val choices = HarmonyInterval.values()
@@ -328,7 +329,7 @@ class MainActivity : Activity() {
             .setMessage("Añadirá una segunda voz siguiendo la escala de la tonalidad seleccionada.")
             .setPositiveButton("Añadir voz") { _, _ ->
                 val generated = MelodyHarmonizer.generate(
-                    composer.notesSnapshot().filter { it.group == 0 }, composer.getKey(), choices[selected]
+                    melody, composer.getKey(), choices[selected]
                 )
                 val added = composer.addNotes(generated)
                 if (added > 0) {
@@ -589,7 +590,29 @@ class MainActivity : Activity() {
         val export = styledButton("Exportar MIDI", accent) {
             MidiExporter.share(this@MainActivity, composer.notesSnapshot())
         }
-        val harmonize = styledButton("Armonizar", panel) { showHarmonizeDialog() }
+        harmonizeButton = styledButton("Armonizar", panel) {
+            if (!composer.isSelectingNotes()) {
+                if (composer.notesCount() == 0) {
+                    toast("Primero crea o importa notas en el piano roll")
+                } else {
+                    composer.beginNoteSelection()
+                    harmonizeButton.text = "Confirmar (0)"
+                    toast("Toca las notas que quieres armonizar; puedes marcar varias.")
+                }
+            } else {
+                val selected = composer.selectedNotesSnapshot()
+                composer.endNoteSelection()
+                harmonizeButton.text = "Armonizar"
+                if (selected.isEmpty()) {
+                    toast("Selección cancelada")
+                } else {
+                    showHarmonizeDialog(selected)
+                }
+            }
+        }
+        composer.onSelectionChanged = { count ->
+            if (composer.isSelectingNotes()) harmonizeButton.text = "Confirmar ($count)"
+        }
         val ap = { left: Int, right: Int ->
             LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 topMargin = dp(8); leftMargin = dp(left); rightMargin = dp(right)
@@ -598,7 +621,7 @@ class MainActivity : Activity() {
         actions.addView(undo, ap(0, 4))
         actions.addView(project, ap(4, 4))
         actions.addView(export, ap(4, 3))
-        actions.addView(harmonize, ap(3, 0))
+        actions.addView(harmonizeButton, ap(3, 0))
         page.addView(actions)
 
         setContentView(page)
