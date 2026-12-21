@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var loopButton: Button
     private lateinit var followButton: Button
     private lateinit var projectLabel: TextView
+    private lateinit var harmonizeButton: Button
 
     private var loopOn = false
     private var followOn = false
@@ -313,6 +314,80 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ---------- Armonización de melodías ----------
+    private fun showHarmonizeDialog(
+        melody: List<NoteEvent>,
+        initialChoice: Int = 0,
+        detect: Boolean = true
+    ) {
+        if (melody.isEmpty()) {
+            toast("Selecciona al menos una nota")
+            return
+        }
+        val choices = HarmonyInterval.values()
+        val labels = choices.map { it.label }.toTypedArray()
+        var selected = initialChoice.coerceIn(0, choices.size - 1)
+        // La tonalidad se deduce de la progresión y la melodía (no del último acorde
+        // arrastrado en el círculo); siempre se puede cambiar con "Cambiar tonalidad".
+        if (detect) composer.setKey(MelodyHarmonizer.detectKey(composer.notesSnapshot(), composer.getKey()))
+        val key = composer.getKey()
+        // Sin setMessage: en Android el mensaje oculta la lista de opciones.
+        // La tonalidad va en el título para que siempre se vea en qué escala se armoniza.
+        AlertDialog.Builder(this)
+            .setTitle("Armonizar en la escala de ${composer.keyName(key)} mayor")
+            .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
+            .setPositiveButton("Añadir voz") { _, _ ->
+                val results = MelodyHarmonizer.analyze(
+                    melody, key, choices[selected], composer.notesSnapshot()
+                )
+                val added = composer.addNotes(results.map { it.note })
+                if (added > 0) {
+                    refreshTitle()
+                    showHarmonyReport(results, key, choices[selected])
+                } else {
+                    toast("Ninguna nota cumplió las reglas de armonización")
+                }
+            }
+            .setNeutralButton("Cambiar tonalidad") { _, _ ->
+                showHarmonyKeyPicker(melody, selected)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Muestra, nota por nota, qué criterio teórico produjo cada nota de la segunda voz. */
+    private fun showHarmonyReport(
+        results: List<MelodyHarmonizer.HarmonyResult>,
+        key: Int,
+        mode: HarmonyInterval
+    ) {
+        val names = arrayOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+        fun noteName(p: Int) = names[Math.floorMod(p, 12)] + (Math.floorDiv(p, 12) - 1)
+        val lines = results.joinToString("\n") { r ->
+            val from = noteName(r.sourcePitch)
+            "$from (${r.role.label}, ${r.chord}) → ${noteName(r.note.pitch)}: ${r.rule}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${mode.label} en ${composer.keyName(key)} mayor")
+            .setMessage(lines)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    /** Permite fijar la tonalidad de la canción antes de armonizar. */
+    private fun showHarmonyKeyPicker(melody: List<NoteEvent>, choice: Int) {
+        val keys = Array(12) { composer.keyName(it) + " mayor" }
+        AlertDialog.Builder(this)
+            .setTitle("Tonalidad de la canción")
+            .setSingleChoiceItems(keys, composer.getKey()) { dialog, which ->
+                composer.setKey(which)
+                dialog.dismiss()
+                showHarmonizeDialog(melody, choice, detect = false)
+            }
+            .setNegativeButton("Volver") { _, _ -> showHarmonizeDialog(melody, choice, detect = false) }
+            .show()
+    }
+
     // ---------- Importar MIDI ----------
     private fun importMidi() {
         if (composer.notesCount() == 0) {
@@ -560,6 +635,29 @@ class MainActivity : Activity() {
         val export = styledButton("Exportar MIDI", accent) {
             MidiExporter.share(this@MainActivity, composer.notesSnapshot())
         }
+        harmonizeButton = styledButton("Armonizar", panel) {
+            if (!composer.isSelectingNotes()) {
+                if (composer.notesCount() == 0) {
+                    toast("Primero crea o importa notas en el piano roll")
+                } else {
+                    composer.beginNoteSelection()
+                    harmonizeButton.text = "Confirmar (0)"
+                    toast("Toca las notas que quieres armonizar; puedes marcar varias.")
+                }
+            } else {
+                val selected = composer.selectedNotesSnapshot()
+                composer.endNoteSelection()
+                harmonizeButton.text = "Armonizar"
+                if (selected.isEmpty()) {
+                    toast("Selección cancelada")
+                } else {
+                    showHarmonizeDialog(selected)
+                }
+            }
+        }
+        composer.onSelectionChanged = { count ->
+            if (composer.isSelectingNotes()) harmonizeButton.text = "Confirmar ($count)"
+        }
         val ap = { left: Int, right: Int ->
             LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 topMargin = dp(8); leftMargin = dp(left); rightMargin = dp(right)
@@ -567,7 +665,8 @@ class MainActivity : Activity() {
         }
         actions.addView(undo, ap(0, 4))
         actions.addView(project, ap(4, 4))
-        actions.addView(export, ap(4, 0))
+        actions.addView(export, ap(4, 3))
+        actions.addView(harmonizeButton, ap(3, 0))
         page.addView(actions)
 
         setContentView(page)
