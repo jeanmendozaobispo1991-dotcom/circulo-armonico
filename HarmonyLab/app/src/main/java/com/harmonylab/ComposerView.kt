@@ -230,10 +230,12 @@ class ComposerView(context: Context) : View(context) {
     }
 
     fun selectedNotesSnapshot(): List<NoteEvent> =
-        selectedNoteIndices.sorted().mapNotNull { notes.getOrNull(it)?.copy() }
+        selectedNoteIndices.sorted().mapNotNull { index ->
+            notes.getOrNull(index)?.takeIf { it.group == 0 }?.copy()
+        }
 
     private fun toggleNoteSelection(index: Int) {
-        if (index !in notes.indices) return
+        if (index !in notes.indices || notes[index].group != 0) return
         if (!selectedNoteIndices.add(index)) selectedNoteIndices.remove(index)
         onSelectionChanged?.invoke(selectedNoteIndices.size)
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
