@@ -329,7 +329,7 @@ class MainActivity : Activity() {
             .setMessage("Añadirá una segunda voz siguiendo la escala de la tonalidad seleccionada.")
             .setPositiveButton("Añadir voz") { _, _ ->
                 val generated = MelodyHarmonizer.generate(
-                    melody, composer.getKey(), choices[selected]
+                    melody, composer.getKey(), choices[selected], composer.notesSnapshot()
                 )
                 val added = composer.addNotes(generated)
                 if (added > 0) {
