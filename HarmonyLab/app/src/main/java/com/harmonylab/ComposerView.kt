@@ -259,6 +259,7 @@ class ComposerView(context: Context) : View(context) {
 
     fun notesCount(): Int = notes.size
     fun getKey(): Int = selectedKey
+    fun keyName(k: Int = selectedKey): String = keyNames[k.coerceIn(0, 11)]
     fun setKey(k: Int) { selectedKey = k.coerceIn(0, 11); invalidate() }
 
     /** Firma del contenido (para saber si hay cambios sin guardar). */

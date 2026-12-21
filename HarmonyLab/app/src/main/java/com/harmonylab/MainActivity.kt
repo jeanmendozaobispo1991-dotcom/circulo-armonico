@@ -315,31 +315,48 @@ class MainActivity : Activity() {
     }
 
     // ---------- Armonización de melodías ----------
-    private fun showHarmonizeDialog(melody: List<NoteEvent>) {
+    private fun showHarmonizeDialog(melody: List<NoteEvent>, initialChoice: Int = 0) {
         if (melody.isEmpty()) {
             toast("Selecciona al menos una nota")
             return
         }
         val choices = HarmonyInterval.values()
         val labels = choices.map { it.label }.toTypedArray()
-        var selected = 0
+        var selected = initialChoice.coerceIn(0, choices.size - 1)
+        val key = composer.getKey()
+        // Sin setMessage: en Android el mensaje oculta la lista de opciones.
+        // La tonalidad va en el título para que siempre se vea en qué escala se armoniza.
         AlertDialog.Builder(this)
-            .setTitle("Armonizar melodía")
+            .setTitle("Armonizar en la escala de ${composer.keyName(key)} mayor")
             .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
-            .setMessage("Añadirá una segunda voz siguiendo la escala de la tonalidad seleccionada.")
             .setPositiveButton("Añadir voz") { _, _ ->
-                val generated = MelodyHarmonizer.generate(
-                    melody, composer.getKey(), choices[selected], composer.notesSnapshot()
-                )
+                val generated = MelodyHarmonizer.generate(melody, key, choices[selected])
                 val added = composer.addNotes(generated)
                 if (added > 0) {
-                    toast("Se añadieron $added notas de armonía")
+                    toast("Se añadieron $added notas en ${composer.keyName(key)} mayor")
                     refreshTitle()
                 } else {
                     toast("No se pudieron generar notas dentro del rango")
                 }
             }
+            .setNeutralButton("Cambiar tonalidad") { _, _ ->
+                showHarmonyKeyPicker(melody, selected)
+            }
             .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Permite fijar la tonalidad de la canción antes de armonizar. */
+    private fun showHarmonyKeyPicker(melody: List<NoteEvent>, choice: Int) {
+        val keys = Array(12) { composer.keyName(it) + " mayor" }
+        AlertDialog.Builder(this)
+            .setTitle("Tonalidad de la canción")
+            .setSingleChoiceItems(keys, composer.getKey()) { dialog, which ->
+                composer.setKey(which)
+                dialog.dismiss()
+                showHarmonizeDialog(melody, choice)
+            }
+            .setNegativeButton("Volver") { _, _ -> showHarmonizeDialog(melody, choice) }
             .show()
     }
 
