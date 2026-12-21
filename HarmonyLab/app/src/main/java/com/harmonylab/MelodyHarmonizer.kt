@@ -49,7 +49,7 @@ object MelodyHarmonizer {
             if (targetIndex !in scalePitches.indices) return@mapNotNull null
             val targetPitch = scalePitches[targetIndex] + chromaticOffset
             if (targetPitch !in ComposerView.MIN_P..ComposerView.MAX_P) return@mapNotNull null
-            note.copy(pitch = targetPitch, group = 0, locked = false)
+            note.copy(pitch = targetPitch, group = -1, locked = false)
         }
     }
 }
