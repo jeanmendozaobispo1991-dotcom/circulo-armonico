@@ -315,7 +315,11 @@ class MainActivity : Activity() {
     }
 
     // ---------- Armonización de melodías ----------
-    private fun showHarmonizeDialog(melody: List<NoteEvent>, initialChoice: Int = 0) {
+    private fun showHarmonizeDialog(
+        melody: List<NoteEvent>,
+        initialChoice: Int = 0,
+        detect: Boolean = true
+    ) {
         if (melody.isEmpty()) {
             toast("Selecciona al menos una nota")
             return
@@ -323,6 +327,9 @@ class MainActivity : Activity() {
         val choices = HarmonyInterval.values()
         val labels = choices.map { it.label }.toTypedArray()
         var selected = initialChoice.coerceIn(0, choices.size - 1)
+        // La tonalidad se deduce de la progresión y la melodía (no del último acorde
+        // arrastrado en el círculo); siempre se puede cambiar con "Cambiar tonalidad".
+        if (detect) composer.setKey(MelodyHarmonizer.detectKey(composer.notesSnapshot(), composer.getKey()))
         val key = composer.getKey()
         // Sin setMessage: en Android el mensaje oculta la lista de opciones.
         // La tonalidad va en el título para que siempre se vea en qué escala se armoniza.
@@ -375,9 +382,9 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(keys, composer.getKey()) { dialog, which ->
                 composer.setKey(which)
                 dialog.dismiss()
-                showHarmonizeDialog(melody, choice)
+                showHarmonizeDialog(melody, choice, detect = false)
             }
-            .setNegativeButton("Volver") { _, _ -> showHarmonizeDialog(melody, choice) }
+            .setNegativeButton("Volver") { _, _ -> showHarmonizeDialog(melody, choice, detect = false) }
             .show()
     }
 

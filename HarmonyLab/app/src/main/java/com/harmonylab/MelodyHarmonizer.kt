@@ -52,8 +52,9 @@ enum class NoteRole(val label: String) {
  *     la nota del acorde más cercana a esa 3ª/6ª (a igual distancia, primero la
  *     consonancia imperfecta y luego la 4ª/5ª, válidas entre voces superiores).
  *
- *  5. Notas extrañas: 3ª o 6ª diatónica paralela a la melodía (paralelismo de
- *     terceras/sextas), como se armonizan las notas de paso y bordaduras.
+ *  5. Notas de paso y bordaduras breves en tiempo débil: 3ª o 6ª diatónica
+ *     paralela a la melodía. Las demás notas extrañas (apoyaturas, notas largas
+ *     o en tiempo fuerte) llevan en la segunda voz una nota del acorde.
  *
  *  6. Conducción de voces: se rechaza todo candidato que produzca 5ª u 8ª
  *     paralelas, unísono, 2ª/7ª/tritono con la melodía en tiempo fuerte, o un
@@ -63,6 +64,11 @@ enum class NoteRole(val label: String) {
  *     tenía la sensible y el acorde siguiente es I, resuelve subiendo a la tónica.
  *
  *  8. Sin acorde debajo: se usa solo la escala (3ª/6ª diatónica).
+ *
+ *  9. Consonancia con el acorde: la segunda voz solo puede ser nota extraña
+ *     cuando la melodía hace una nota de paso o bordadura breve (≤ 1 pulso) en
+ *     tiempo débil. En cualquier otro caso es nota del acorde; si ninguna cumple
+ *     las reglas, se deja silencio antes que producir una disonancia.
  *
  * Nunca se modifican la melodía ni los acordes: solo se añaden notas nuevas.
  */
@@ -92,6 +98,37 @@ object MelodyHarmonizer {
         val targetAbs = octave * 7 + degree + steps
         return tonic + Math.floorDiv(targetAbs, 7) * 12 +
             majorScale[Math.floorMod(targetAbs, 7)] + alteration
+    }
+
+    /**
+     * Detecta la tonalidad mayor de la canción (índice del círculo de quintas).
+     * Criterios: la escala que contiene más tiempo de notas (acordes y melodía),
+     * penalizando las notas fuera de la escala, y una bonificación si el primer
+     * o el último acorde es el I de esa tonalidad (reposo en la tónica).
+     */
+    fun detectKey(composition: List<NoteEvent>, fallback: Int): Int {
+        if (composition.isEmpty()) return fallback
+        var bestKey = fallback
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (k in 0..11) {
+            val tonic = tonicOf(k)
+            var score = 0.0
+            for (n in composition) {
+                val inScale = degreeOfPc(pc(n.pitch), tonic) >= 0
+                score += if (inScale) n.length.toDouble() else -3.0 * n.length
+            }
+            val chords = readChords(composition, tonic)
+            if (chords.isNotEmpty()) {
+                if (chords.first().degree == 0) score += 2.0
+                if (chords.last().degree == 0) score += 3.0
+            }
+            if (k == fallback) score += 0.01 // en empate, respeta la elegida
+            if (score > bestScore) {
+                bestScore = score
+                bestKey = k
+            }
+        }
+        return bestKey
     }
 
     // ---------- Acordes ----------
@@ -284,44 +321,60 @@ object MelodyHarmonizer {
                 candidates.add((prevHarmony + 1) to "sensible resuelve a la tónica")
             }
 
-            if (role == NoteRole.CHORD_TONE && chord != null) {
-                // Regla 4: otra nota del mismo acorde.
-                val chordTones = ArrayList<Int>()
+            // Notas del acorde consonantes con la melodía, en la dirección elegida,
+            // ordenadas por cercanía a la 3ª/6ª diatónica (a igual distancia,
+            // primero la consonancia imperfecta y luego la 4ª/5ª).
+            val chordTones = ArrayList<Int>()
+            if (chord != null) {
                 for (p in (note.pitch - 12)..(note.pitch + 12)) {
-                    if (p != note.pitch && chord.pitchClasses.contains(pc(p))) chordTones.add(p)
+                    if (p != note.pitch && chord.pitchClasses.contains(pc(p)) &&
+                        simpleInterval(note.pitch, p) in setOf(3, 4, 5, 7, 8, 9)
+                    ) chordTones.add(p)
                 }
-                if (chord.pitchClasses.contains(pc(diatonicTarget))) {
-                    candidates.add(diatonicTarget to "nota del acorde a distancia de ${label(mode)}")
-                }
-                // Si la 3ª/6ª no es del acorde: la nota del acorde más cercana a ella,
-                // en la misma dirección. A igual distancia, primero la consonancia
-                // imperfecta (3ª/6ª) y luego la perfecta (4ª/5ª entre voces superiores).
-                chordTones
-                    .filter { simpleInterval(note.pitch, it) in setOf(3, 4, 5, 7, 8, 9) }
-                    .sortedWith(
-                        compareBy<Int> { abs(it - diatonicTarget) }
-                            .thenBy { if (simpleInterval(note.pitch, it) in setOf(3, 4, 8, 9)) 0 else 1 }
-                    )
-                    .forEach { p ->
-                        val kind = when (simpleInterval(note.pitch, p)) {
-                            3, 4 -> "3ª"
-                            5 -> "4ª"
-                            7 -> "5ª"
-                            else -> "6ª"
-                        }
-                        candidates.add(p to "${label(mode)} no es del acorde: nota del acorde más cercana ($kind)")
-                    }
-            } else {
-                // Reglas 5 y 8: paralelismo diatónico de 3ª/6ª.
-                candidates.add(diatonicTarget to "${label(mode)} diatónica paralela")
+                chordTones.sortWith(
+                    compareBy<Int> { abs(it - diatonicTarget) }
+                        .thenBy { if (simpleInterval(note.pitch, it) in setOf(3, 4, 8, 9)) 0 else 1 }
+                )
             }
-            // Último recurso: la nota de la escala (siempre consonancia imperfecta).
-            candidates.add(diatonicTarget to "${label(mode)} diatónica")
+            fun kindOf(p: Int) = when (simpleInterval(note.pitch, p)) {
+                3, 4 -> "3ª"
+                5 -> "4ª"
+                7 -> "5ª"
+                else -> "6ª"
+            }
+            val targetIsChordTone = chord != null && chord.pitchClasses.contains(pc(diatonicTarget))
+            // Nota de paso o bordadura corta en tiempo débil: única situación en la que
+            // la segunda voz puede ser también nota extraña (3ª/6ª paralela).
+            val shortPassing = (role == NoteRole.PASSING || role == NoteRole.NEIGHBOR) &&
+                !strong && note.length <= 1f + EPS
+
+            when {
+                chord == null -> {
+                    // Regla 8: sin acorde debajo, solo la escala.
+                    candidates.add(diatonicTarget to "sin acorde: ${label(mode)} de la escala")
+                }
+                targetIsChordTone -> {
+                    candidates.add(diatonicTarget to "${label(mode)} de la escala, nota del acorde")
+                }
+                shortPassing -> {
+                    // Regla 5: notas de paso/bordaduras breves en 3ª/6ª paralela.
+                    candidates.add(diatonicTarget to "${role.label} breve: ${label(mode)} paralela")
+                }
+            }
+            // Regla 4: otra nota del acorde (también para notas extrañas largas o en
+            // tiempo fuerte: la segunda voz queda consonante con el acorde).
+            chordTones.forEach { p ->
+                candidates.add(p to "nota del acorde más cercana a la ${label(mode)} (${kindOf(p)})")
+            }
 
             // Regla 7 (no duplicar la sensible sobre V/vii°) y regla 6 (conducción de voces).
+            // Además: la segunda voz nunca es nota extraña en tiempo fuerte o en nota larga.
             val leadingInMelody = pc(note.pitch) == leadingTone
             val valid = candidates.filter { (p, _) ->
+                val clashesWithChord = chord != null && !chord.pitchClasses.contains(pc(p)) &&
+                    !shortPassing
                 p in ComposerView.MIN_P..ComposerView.MAX_P &&
+                    !clashesWithChord &&
                     !(leadingInMelody && pc(p) == leadingTone) &&
                     !violatesRules(note.pitch, p, previous, strong, mode)
             }
