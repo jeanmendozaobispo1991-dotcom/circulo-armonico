@@ -269,7 +269,7 @@ class ComposerView(context: Context) : View(context) {
             saveHistory()
         }
         notes.addAll(list.map { it.copy() })
-        val mg = (notes.maxOfOrNull { it.group } ?: 0) + 1
+        val mg = (notes.maxOfOrNull { it.group.coerceAtLeast(0) } ?: 0) + 1
         nextGroup = if (replace) mg else max(nextGroup, mg)
         clearResize()
         if (replace) resetView()
