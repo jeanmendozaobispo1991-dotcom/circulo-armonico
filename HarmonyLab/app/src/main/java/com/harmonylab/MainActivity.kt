@@ -330,19 +330,40 @@ class MainActivity : Activity() {
             .setTitle("Armonizar en la escala de ${composer.keyName(key)} mayor")
             .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
             .setPositiveButton("Añadir voz") { _, _ ->
-                val generated = MelodyHarmonizer.generate(melody, key, choices[selected])
-                val added = composer.addNotes(generated)
+                val results = MelodyHarmonizer.analyze(
+                    melody, key, choices[selected], composer.notesSnapshot()
+                )
+                val added = composer.addNotes(results.map { it.note })
                 if (added > 0) {
-                    toast("Se añadieron $added notas en ${composer.keyName(key)} mayor")
                     refreshTitle()
+                    showHarmonyReport(results, key, choices[selected])
                 } else {
-                    toast("No se pudieron generar notas dentro del rango")
+                    toast("Ninguna nota cumplió las reglas de armonización")
                 }
             }
             .setNeutralButton("Cambiar tonalidad") { _, _ ->
                 showHarmonyKeyPicker(melody, selected)
             }
             .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Muestra, nota por nota, qué criterio teórico produjo cada nota de la segunda voz. */
+    private fun showHarmonyReport(
+        results: List<MelodyHarmonizer.HarmonyResult>,
+        key: Int,
+        mode: HarmonyInterval
+    ) {
+        val names = arrayOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+        fun noteName(p: Int) = names[Math.floorMod(p, 12)] + (Math.floorDiv(p, 12) - 1)
+        val lines = results.joinToString("\n") { r ->
+            val from = noteName(r.sourcePitch)
+            "$from (${r.role.label}, ${r.chord}) → ${noteName(r.note.pitch)}: ${r.rule}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${mode.label} en ${composer.keyName(key)} mayor")
+            .setMessage(lines)
+            .setPositiveButton("OK", null)
             .show()
     }
 
