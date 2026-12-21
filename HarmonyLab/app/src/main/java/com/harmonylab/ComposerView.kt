@@ -39,6 +39,7 @@ class ComposerView(context: Context) : View(context) {
         private const val M_EMPTY = 4
         private const val M_LOCK = 5
         private const val M_PINCH = 6
+        private const val M_SELECT = 7
     }
 
     private class Degree(val name: String, val notes: IntArray, val fill: Int, val whiteText: Boolean)
@@ -49,6 +50,9 @@ class ComposerView(context: Context) : View(context) {
 
     // ---------- Estado ----------
     private val notes = mutableListOf<NoteEvent>()
+    private val selectedNoteIndices = mutableSetOf<Int>()
+    private var selectingNotes = false
+    var onSelectionChanged: ((Int) -> Unit)? = null
     private val history = mutableListOf<List<NoteEvent>>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -208,6 +212,33 @@ class ComposerView(context: Context) : View(context) {
     // ---------- API pública ----------
     fun setExpanded(value: Boolean) { expanded = value; clampScroll(); invalidate() }
     fun notesSnapshot(): List<NoteEvent> = notes.map { it.copy() }
+
+    fun isSelectingNotes(): Boolean = selectingNotes
+
+    fun beginNoteSelection() {
+        selectingNotes = true
+        selectedNoteIndices.clear()
+        onSelectionChanged?.invoke(0)
+        invalidate()
+    }
+
+    fun endNoteSelection() {
+        selectingNotes = false
+        selectedNoteIndices.clear()
+        onSelectionChanged?.invoke(0)
+        invalidate()
+    }
+
+    fun selectedNotesSnapshot(): List<NoteEvent> =
+        selectedNoteIndices.sorted().mapNotNull { notes.getOrNull(it)?.copy() }
+
+    private fun toggleNoteSelection(index: Int) {
+        if (index !in notes.indices) return
+        if (!selectedNoteIndices.add(index)) selectedNoteIndices.remove(index)
+        onSelectionChanged?.invoke(selectedNoteIndices.size)
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        invalidate()
+    }
 
     /** Añade una voz generada al piano roll como notas editables y deshacibles. */
     fun addNotes(additions: List<NoteEvent>): Int {
@@ -801,6 +832,7 @@ class ComposerView(context: Context) : View(context) {
             val lockedGroup = n.group > 0 && n.locked
             paint.style = Paint.Style.FILL
             paint.color = when {
+                index in selectedNoteIndices -> cPurple
                 index == resizeIdx && resizeGroup == 0 -> Color.rgb(130, 185, 255)
                 lockedGroup -> cOrange
                 else -> cAccent
@@ -1103,6 +1135,14 @@ class ComposerView(context: Context) : View(context) {
                 moved = false; histSaved = false; downIdx = -1; exitResize = false
                 handler.removeCallbacks(longPress)
 
+                if (selectingNotes) {
+                    if (e.y >= split()) {
+                        downIdx = findNote(e.x, e.y)
+                    }
+                    mode = M_SELECT
+                    return true
+                }
+
                 if (e.y < split()) {
                     val ok = if (expanded) pickChip(e.x, e.y) else pickChord(e.x, e.y)
                     if (ok) {
@@ -1160,6 +1200,7 @@ class ComposerView(context: Context) : View(context) {
                 }
                 when (mode) {
                     M_CHORD -> { dragX = e.x; dragY = e.y; invalidate() }
+                    M_SELECT -> Unit
                     M_NOTE -> if (moved) { ensureHistory(); moveSelected(e.x, e.y); invalidate() }
                     M_RESIZE -> { resizeTo(e.x); invalidate() }
                     M_EMPTY -> if (moved) {
@@ -1180,6 +1221,7 @@ class ComposerView(context: Context) : View(context) {
                     } else {
                         when (mode) {
                             M_CHORD -> dropChord(e.x, e.y)
+                            M_SELECT -> if (!moved && downIdx >= 0) toggleNoteSelection(downIdx)
                             M_NOTE -> if (!moved) tapNote()
                             M_EMPTY -> if (!moved) createNote(downX, downY)
                             M_LOCK -> if (!moved) toggleLock(lockGroup)
